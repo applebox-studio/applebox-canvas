@@ -7,6 +7,7 @@ Apple Box 桌面版是裝在你自己電腦上的 App，用來排分鏡、生圖
   - Mac：macOS 14（Sonoma）以上，Apple 晶片或 Intel 都可以，兩種各有一個安裝檔。
   - Windows：Windows 10（1809 版）以上，64 位元（x64）。
   - AI 助手外掛需要桌面版 2.1.4 以上。
+  - 列出、打開雲端畫布需要桌面版 2.1.5 以上。
 - **這個倉庫放的**：Claude Code／Codex 的 Apple Box 外掛（在 `plugin/`），和這份安裝說明。桌面版的安裝檔不放在這裡，放在上面的下載頁。
 
 ## 給客人
