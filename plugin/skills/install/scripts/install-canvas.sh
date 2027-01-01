@@ -1,19 +1,32 @@
 #!/bin/sh
-# Apple Box 畫布一鍵安裝（Mac）。1202 施工4；使用者「一步到位」，監工 22:2x 派。
-# 四步：1 下載＋核 sha256 → 2 安裝到 /Applications（寫不進就 ~/Applications）→ 3 金鑰帶進畫布（還沒做，留位子）→ 4 打開畫布（叫既有 find-canvas）。
+# Apple Box 桌面程式一鍵安裝（Mac）。1202 施工4 起；2027-01-01 F2 改裝 Toonflow 版 Apple Box（只有 Apple 晶片 arm64 包，Intel Mac 直接停）。
+# 四步：1 下載＋核 sha256 → 2 安裝到 /Applications（寫不進就 ~/Applications）→ 3 連線（用帳號登入，這步只印提醒）→ 4 打開（叫既有 find-canvas）。
 # 規矩：下載網址與 sha256 寫死在這一版（不從網站、不從平台讀）；sha 不對就刪檔、停，不重試、不換網址。
 #       不提權、不動系統的安全設定；失敗會卸載安裝檔、清掉半套。
 # 輸出一行一欄：STEP=…、RESULT=…、MESSAGE=…（白話）。成功結束碼 0。
 # 用法：sh install-canvas.sh            正式裝
 #       sh install-canvas.sh --print-plan 只印要連的網址和 sha256，不下載
 set -u
-PRODUCT='Apple Box 畫布'
-BUNDLE_ID='cc.applebox.canvas'
-VERSION='0.1.5'
-SHA256='9b8c65991514b1432559fa81bf28c846c1a890524b08708749d602c57ed11287'
-URL="https://github.com/weibin929/applebox-canvas/releases/download/v${VERSION}/AppleBoxCanvas-mac-universal.dmg"
+PRODUCT='Apple Box'
+BUNDLE_ID='cc.applebox.desktop'
+# >>> 發行設定（只有這一段；跟 install-canvas.ps1 同一組）
+# 頻道：beta＝測試倉庫的固定 tag（每次覆蓋）；stable＝正式倉庫（G3 才切：把 CHANNEL 改 stable、填 STABLE_TAG 與正式版的 SHA256）
+CHANNEL='beta'
+BETA_REPO='applebox-studio/applebox-desktop-beta'
+BETA_TAG='applebox-beta'
+STABLE_REPO='applebox-studio/applebox-desktop'
+STABLE_TAG=''
+FILE='AppleBox-mac-arm64.dmg'
+SHA256='d1403521f14d8f7dbc12f9bb491fb9fb46dfaed24d84f5d2df306d599e479994'
+# <<< 發行設定
+if [ "$CHANNEL" = "stable" ]; then REPO="$STABLE_REPO"; TAG="$STABLE_TAG"; else REPO="$BETA_REPO"; TAG="$BETA_TAG"; fi
+URL="https://github.com/${REPO}/releases/download/${TAG}/${FILE}"
+GUIDE='https://applebox.cc/lightcraft#/canvas-guide'
 PROTO='=https'
-PORT=5211
+# Toonflow 的固定 MCP 埠：預設 10588，被佔就往後試 31 個（Toonflow apps/server/src/utils/mcp/runtime.ts、control.ts）
+PROBE_FROM=10588
+PROBE_TO=10619
+ARCH=""
 TMP_PARENT="${TMPDIR:-/tmp}"
 TMP_PARENT="${TMP_PARENT%/}"
 DRY="${APPLEBOX_CANVAS_DRY:-0}"
@@ -41,12 +54,13 @@ if [ "$DRY" = "1" ]; then
   fi
   [ -n "${APPLEBOX_INSTALL_SHA256:-}" ] && SHA256="$APPLEBOX_INSTALL_SHA256"
   [ -n "${APPLEBOX_INSTALL_TMP:-}" ] && TMP_PARENT="${APPLEBOX_INSTALL_TMP%/}"
-  [ -n "${APPLEBOX_CANVAS_PORT:-}" ] && PORT="$APPLEBOX_CANVAS_PORT"
+  [ -n "${APPLEBOX_CANVAS_PORT:-}" ] && PROBE_FROM="$APPLEBOX_CANVAS_PORT" && PROBE_TO="$APPLEBOX_CANVAS_PORT"
+  [ -n "${APPLEBOX_INSTALL_ARCH:-}" ] && ARCH="$APPLEBOX_INSTALL_ARCH"
 fi
 # <<< 乾跑覆寫
 
 if [ "${1:-}" = "--print-plan" ]; then
-  echo "VERSION=$VERSION"
+  echo "CHANNEL=$CHANNEL"
   echo "URL=$URL"
   echo "SHA256=$SHA256"
   exit 0
@@ -87,17 +101,33 @@ fail() {
   exit "${3:-1}"
 }
 
-# 0) 畫布開著就先停：開著的畫布換不了檔案
-st=$(curl -s -m 2 "http://127.0.0.1:$PORT/api/status" 2>/dev/null)
-case "$st" in
-  *'"root"'*'"features"'*|*'"features"'*'"root"'*)
-    fail canvas-running "畫布現在開著，請先關掉畫布（在畫布按 Cmd+Q），再叫我裝一次" 2 ;;
-esac
+[ "$CHANNEL" = "stable" ] && [ -z "$STABLE_TAG" ] && fail not-released "正式版還沒發，請到教學頁下載：$GUIDE"
+
+# 只有 Apple 晶片（arm64）的包：Intel Mac 直接停，不試著裝（Rosetta 底下的殼 uname 會說 x86_64，所以另外看 hw.optional.arm64）
+if [ -z "$ARCH" ]; then
+  ARCH=$(uname -m 2>/dev/null)
+  [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ] && ARCH=arm64
+fi
+if [ "$ARCH" != "arm64" ]; then
+  fail unsupported-arch "這台是 Intel Mac，Apple Box 目前只有 Apple 晶片（M 系列）的版本，沒辦法裝。請看教學頁：$GUIDE"
+fi
+
+# 0) 開著就先停：開著的程式換不了檔案
+#    Apple Box（Toonflow 版）開著＝固定 MCP 埠的 GET /api/orca/pair 回 app=applebox-toonflow（開關開）或 status=disabled（開關關）；只連 127.0.0.1、不帶秘密
+p=$PROBE_FROM
+while [ "$p" -le "$PROBE_TO" ]; do
+  st=$(curl -s -m 2 --noproxy '*' "http://127.0.0.1:$p/api/orca/pair" 2>/dev/null)
+  case "$st" in
+    *'"app":"applebox-toonflow"'*|*'"status":"disabled"'*Orca*)
+      fail canvas-running "Apple Box 現在開著，請先關掉（在 Apple Box 按 Cmd+Q），再叫我裝一次" 2 ;;
+  esac
+  p=$((p + 1))
+done
 
 # 1) 下載＋核 sha256
-echo "STEP=download VERSION=$VERSION URL=$URL"
-WORK=$(mktemp -d "$TMP_PARENT/applebox-canvas-install.XXXXXX") || { WORK=""; fail tmp-failed "暫存資料夾建不起來，停止安裝"; }
-DMG="$WORK/AppleBoxCanvas-mac-universal.dmg"
+echo "STEP=download CHANNEL=$CHANNEL URL=$URL"
+WORK=$(mktemp -d "$TMP_PARENT/applebox-install.XXXXXX") || { WORK=""; fail tmp-failed "暫存資料夾建不起來，停止安裝"; }
+DMG="$WORK/$FILE"
 if ! curl -fsSL --proto "$PROTO" --max-redirs 5 -m 900 -o "$DMG" "$URL"; then
   rm -f "$DMG"
   fail download-failed "下載失敗（網路或 GitHub 連不上），停止安裝；不會自動重試"
@@ -111,7 +141,7 @@ fi
 if [ "$got" != "$SHA256" ]; then
   rm -f "$DMG"
   echo "STEP=verify MISMATCH"
-  fail sha-mismatch "檔案跟公布的不一樣，停止安裝。下載的檔案已經刪掉，不會重試、不會換網址。請到 https://github.com/weibin929/applebox-canvas 回報。"
+  fail sha-mismatch "檔案跟公布的不一樣，停止安裝。下載的檔案已經刪掉，不會重試、不會換網址。請到教學頁回報：$GUIDE"
 fi
 echo "STEP=verify SHA256=$got OK"
 if [ "$DRY" = "1" ]; then
@@ -149,31 +179,23 @@ mv "$STAGED" "$FINAL" || { STAGE="$STAGED"; fail install-failed "換新版失敗
 OLD=""
 echo "STEP=install APP=$FINAL OK"
 if [ "$DEST_DIR" != /Applications ] && [ -d "/Applications/$PRODUCT.app" ]; then
-  echo "NOTE=/Applications 還有一份舊的畫布（別的帳號裝的），打開時可能先開到舊的"
+  echo "NOTE=/Applications 還有一份 Apple Box（別的帳號裝的），打開時可能先開到那一份"
 fi
 
-# 3) 金鑰帶進畫布：還沒做（做法清單等資安挑），只留位子
+# 3) 連線：Apple Box 用帳號登入，不用帶金鑰；這步只印提醒
 echo "STEP=key SKIP"
-echo "MESSAGE_KEY=打開畫布後，在左下「設定 › Apple Box 連線」打開連線視窗 → 展開「進階：改用金鑰」→ 貼上金鑰 → 按「儲存並測試連線」"
+echo "MESSAGE_KEY=打開 Apple Box 後，到「設定 › Apple Box 帳號」按「登入 Apple Box 帳號」，在瀏覽器核對確認碼一樣再按「確認連接」，回到程式就連上了（不用貼金鑰）"
 # （Codex 連線：使用者還在想要不要包，先不做；之後接在這裡）
 
-# 4) 打開畫布：叫既有 find-canvas（有裝就啟動）
+# 4) 打開：叫既有 find-canvas（有裝就啟動）
 echo "STEP=open"
 res=$(sh "$FIND" 2>&1)
 printf '%s\n' "$res" | sed 's/^/FIND_/'
 case "$res" in
   *STATUS=installed*|*STATUS=running*)
-    # v0.1.3：畫布起來後送固定網址，直達「新畫布第一步」選專案（要先開過一次 App，系統才認得這個網址；
-    # 舊版畫布不認得這個網址，只會叫到前面，不影響安裝結果）
-    i=0
-    while [ $i -lt 20 ]; do
-      case "$(curl -s -m 2 "http://127.0.0.1:$PORT/api/status" 2>/dev/null)" in *'"features"'*) break ;; esac
-      i=$((i + 1)); sleep 1
-    done
-    open 'applebox-canvas://new-canvas' >/dev/null 2>&1 && echo "STEP=open NEW_CANVAS=sent" || echo "STEP=open NEW_CANVAS=skip"
     echo "RESULT=installed"
-    echo "MESSAGE=裝好了（$VERSION），畫布正在打開" ;;
+    echo "MESSAGE=裝好了（$CHANNEL 頻道），Apple Box 正在打開" ;;
   *)
-    fail installed-not-found "裝完了，但找不到剛裝的畫布；請到「應用程式」資料夾手動打開 $PRODUCT" ;;
+    fail installed-not-found "裝完了，但找不到剛裝的程式；請到「應用程式」資料夾手動打開 $PRODUCT" ;;
 esac
 exit 0
