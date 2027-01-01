@@ -80,8 +80,8 @@ Codex 沒有斜線指令，要開畫布就直接說「打開畫布」。更新�
 
 它會先跟你講要做的四步，你說好才開始：
 
-1. **下載**：從 Apple Box 的 GitHub 發布頁 `github.com/applebox-studio/applebox-desktop-beta`（固定 tag `applebox-beta`，現在是測試版）下載安裝檔。Mac 只支援 Apple 晶片（M 系列）；Intel Mac 裝不了，會直接停、給你教學頁。
-2. **核對**：把下載的檔案算一次 sha256，跟寫在外掛裡的公布值比。對不上就刪掉檔案、停止，不會重試、不會換別的網址。
+1. **下載**：從 Apple Box 的 GitHub 發布頁 `github.com/applebox-studio/applebox-desktop-beta`（固定 tag `applebox-beta`，現在是測試版）下載安裝檔（Mac 的 Apple 晶片用 `AppleBox-mac-arm64.dmg`、Intel Mac 用 `AppleBox-mac-x64.dmg`，自己判斷；Windows 用 `AppleBox-win-x64-Setup.exe`）。下載前先讀同一個發布頁上的 `SHA256SUMS.txt` 和 `appleBoxRelease.json`，拿到現在的版本和這個檔的 sha256、大小。
+2. **核對**：兩份清單寫的 sha256 要一致；清單取不到、格式不對、沒有你這台電腦的版本、兩份對不上，都在下載前停下、不裝。下載完把檔案算一次 sha256、量大小，跟清單比。對不上就刪掉檔案、停止，不會重試、不會換別的網址。
 3. **安裝**：Mac 放進「應用程式」資料夾（不是管理員帳號就放你自己的「應用程式」資料夾），不會要你輸入密碼；Windows 只裝給你這個帳號（安裝畫面要你自己按），不會跳系統管理員確認。
 4. **打開**：裝好就打開 Apple Box。連上帳號這一步還要你自己做：到「設定 › Apple Box 帳號」按「登入 Apple Box 帳號」，在瀏覽器核對確認碼一樣再按「確認連接」。
    帳號登入為主；進階貼金鑰只當備用：登入按鈕壞了、按了沒反應或登不進去，才到「Toonflow：設定 › 媒體模型 › Apple Box › 編輯模型」的 API Key 欄貼上 Apple Box 金鑰（可以用外掛那把），不要貼在對話裡。還是不行就到教學頁看怎麼辦：https://applebox.cc/lightcraft#/canvas-guide
@@ -91,14 +91,11 @@ Codex 沒有斜線指令，要開畫布就直接說「打開畫布」。更新�
 要知道的事：
 
 - **只會跳一次權限確認**：四步是同一支腳本，Claude Code 跑之前只會跳一次權限確認，畫面上看得到整串指令，請看過再按允許。我們故意不讓它自動放行；但如果你按過「以後都允許」或開了不詢問的模式，就一次都不會跳。
-- **系統不會再跳安全警告**：這樣下載的檔案不會帶「從網路下載」的標記，所以 Mac 的 Gatekeeper、Windows 的 SmartScreen 都不會再跳警告（你自己用瀏覽器下載才會跳）。檔案有沒有被換過，靠的是寫在外掛裡的 sha256 核對——這是唯一的檢查。不放心就到教學頁自己下載安裝。
+- **系統不會再跳安全警告**：這樣下載的檔案不會帶「從網路下載」的標記，所以 Mac 的 Gatekeeper、Windows 的 SmartScreen 都不會再跳警告（你自己用瀏覽器下載才會跳）。檔案有沒有被換過，靠的是跟同一個發布頁上兩份清單（`SHA256SUMS.txt`、`appleBoxRelease.json`）的 sha256 核對——這是唯一的檢查；清單和安裝檔放在同一個地方，整個發布頁被人換掉的話擋不住。不放心就到教學頁自己下載安裝。
 - **不會改系統設定**：不用 sudo、不改 Gatekeeper／SmartScreen 的設定、不清任何檔案的下載標記。
 - **Apple Box 開著的話**：會請你先關掉再裝。
-- **sha256 公布值**（測試版 `applebox-beta`）：
-  - Windows `AppleBox-win-x64-Setup.exe`：`e517bf75429eeefb28ce842a412d04be935af2293d33379f417eef6ac3728713`
-  - Mac（Apple 晶片）`AppleBox-mac-arm64.dmg`：`d1403521f14d8f7dbc12f9bb491fb9fb46dfaed24d84f5d2df306d599e479994`
-  - 跟 GitHub 發布頁上的檔案是同一組，你也可以自己下載算一次對。
-- **Intel Mac**：目前沒有 Intel 版，請看教學頁。
+- **sha256 公布值**：在 GitHub 發布頁的 `SHA256SUMS.txt`（和 `appleBoxRelease.json`）裡，兩份要一致；桌面程式出新版時清單跟著換，外掛不用跟著改。你也可以自己下載算一次對。
+- **Intel Mac**：裝 `AppleBox-mac-x64.dmg`，腳本會自己判斷。
 - 不想讓它裝，照舊到教學頁自己下載安裝：https://applebox.cc/lightcraft#/canvas-guide
 
 ## 跟桌面畫布、「在 Orca 打開」的分工
@@ -116,6 +113,6 @@ Codex 沒有斜線指令，要開畫布就直接說「打開畫布」。更新�
 ## 安全
 
 - 這個外掛只連 `https://applebox.cc/mcp`。金鑰在 Claude Code 存在它的安全儲存處（Mac 鑰匙圈；Windows 跟 Claude 登入同一個憑證檔），在 Codex 是用 Apple Box 帳號登入，登入憑證由 Codex 自己保存（有系統鑰匙圈就放鑰匙圈）；設定檔和專案裡都沒有金鑰。
-- 「一鍵安裝畫布」只從 `github.com/applebox-studio/applebox-desktop-beta`（測試版固定 tag `applebox-beta`；之後換正式倉庫 `applebox-studio/applebox-desktop`）下載固定的安裝檔，sha256 寫死在外掛裡，不從網站讀；對不上就停。
+- 「一鍵安裝畫布」只從 `github.com/applebox-studio/applebox-desktop-beta`（測試版固定 tag `applebox-beta`；之後換正式倉庫 `applebox-studio/applebox-desktop`）下載安裝檔；版本、sha256、大小從同一個發布頁的 `SHA256SUMS.txt` 和 `appleBoxRelease.json` 讀、兩份要一致，不從 Apple Box 網站讀；清單有問題或檔案對不上就停。
 - 「打開畫布」只會：看這台電腦 127.0.0.1 的 Apple Box 有沒有開（10588 起的固定埠）、看電腦有沒有裝 Apple Box、打開它。不改檔案、不改設定。只認裝在你自己帳號底下的 Apple Box（Windows 的 %LOCALAPPDATA%、Mac 的 /Applications 或 ~/Applications），打開前先核對程式裡的版本檔和識別檔；共用資料夾、連結或檔案對不上的一律不開。
 - 「配對」送配對碼前、以及每次把連線密碼交給 Claude Code 之前，都會先確認那個埠上是你這個帳號開的 Apple Box（Windows 看程序擁有者和程式名，Mac 用 lsof）；不是就不送，印「找不到你自己的 Toonflow」。
